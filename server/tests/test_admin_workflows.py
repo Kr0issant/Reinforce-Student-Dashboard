@@ -268,6 +268,25 @@ class AdminWorkflowTests(unittest.TestCase):
         self.assertEqual(admin_body["skipped"][0]["email"], ADMIN["email"])
         set_claims.assert_called_once_with("alice-uid", {"editor": True})
 
+    def test_bulk_resolve_users_by_email(self):
+        users.invalidate_users_cache()
+        self.user = dict(MEMBER)
+        res_forbidden = self.client.post(
+            "/api/v1/users/bulk-resolve",
+            json={"emails": ["member@sst.scaler.com"]},
+        )
+        self.assertEqual(res_forbidden.status_code, 403)
+
+        self.user = dict(ADMIN)
+        res = self.client.post(
+            "/api/v1/users/bulk-resolve",
+            json={"emails": ["  MEMBER@sst.scaler.com ", "admin@sst.scaler.com", "missing@sst.scaler.com"]},
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertEqual([u["id"] for u in body["users"]], ["member-uid", "admin-uid"])
+        self.assertEqual(body["not_found_emails"], ["missing@sst.scaler.com"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -18,6 +18,7 @@ import AdminEventCreatePanel from "./AdminEventCreatePanel";
 import AdminBannerEditPanel from "./AdminBannerEditPanel";
 import AdminMembersPanel from "./AdminMembersPanel";
 import PullEventRecipientsModal from "./PullEventRecipientsModal";
+import BulkAddRecipientsModal from "./BulkAddRecipientsModal";
 import { useDebounce } from "@/lib/useDebounce";
 import styles from "./Admin.module.css";
 
@@ -163,6 +164,7 @@ export default function AdminClient({ initialTab }: { initialTab?: AdminTab } = 
   const [manualAddLoading, setManualAddLoading] = useState(false);
   const [manualAddError, setManualAddError] = useState("");
   const [pullEventOpen, setPullEventOpen] = useState(false);
+  const [bulkEmailAddOpen, setBulkEmailAddOpen] = useState(false);
   const [awardOccurredAt, setAwardOccurredAt] = useState(() => formatDateTimeInput(new Date().toISOString()));
   const awardOccurredAtRef = useRef<string | null>(null);
 
@@ -1022,6 +1024,13 @@ export default function AdminClient({ initialTab }: { initialTab?: AdminTab } = 
                     >
                       Pull from Event
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setBulkEmailAddOpen(true)}
+                      className={styles.bulkActionBtn}
+                    >
+                      Bulk Email Add
+                    </button>
                   </div>
                   <span className={styles.selectedCountBadge}>
                     {Object.keys(selectedRecipients).length} selected
@@ -1121,6 +1130,15 @@ export default function AdminClient({ initialTab }: { initialTab?: AdminTab } = 
                 onClose={() => setPullEventOpen(false)}
                 onAddRecipients={(pulled) => {
                   setSelectedRecipients((prev) => ({ ...prev, ...pulled }));
+                }}
+              />
+
+              <BulkAddRecipientsModal
+                token={token || ""}
+                open={bulkEmailAddOpen}
+                onClose={() => setBulkEmailAddOpen(false)}
+                onAddRecipients={(resolved) => {
+                  setSelectedRecipients((prev) => ({ ...prev, ...resolved }));
                 }}
               />
 

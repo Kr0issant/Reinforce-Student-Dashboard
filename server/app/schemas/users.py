@@ -102,6 +102,20 @@ class AdminUserUpdateRequest(BaseModel):
         return clean
 
 
+def _normalize_email_list(values: List[str]) -> List[str]:
+    seen: set[str] = set()
+    cleaned: List[str] = []
+    for raw in values:
+        email = str(raw or "").strip().lower()
+        if not email or email in seen:
+            continue
+        seen.add(email)
+        cleaned.append(email)
+    if not cleaned:
+        raise ValueError("Provide at least one email address")
+    return cleaned
+
+
 class AdminBulkUserUpdateRequest(BaseModel):
     """Payload for admins to bulk-update tier, membership, or admin status by email."""
     model_config = ConfigDict(extra="forbid")
@@ -114,17 +128,7 @@ class AdminBulkUserUpdateRequest(BaseModel):
     @field_validator("emails")
     @classmethod
     def normalize_emails(cls, values: List[str]) -> List[str]:
-        seen: set[str] = set()
-        cleaned: List[str] = []
-        for raw in values:
-            email = str(raw or "").strip().lower()
-            if not email or email in seen:
-                continue
-            seen.add(email)
-            cleaned.append(email)
-        if not cleaned:
-            raise ValueError("Provide at least one email address")
-        return cleaned
+        return _normalize_email_list(values)
 
     @model_validator(mode="after")
     def require_at_least_one_change(self) -> "AdminBulkUserUpdateRequest":
@@ -143,6 +147,23 @@ class AdminBulkUserUpdateResponse(BaseModel):
     updated_emails: List[str]
     not_found_emails: List[str]
     skipped: List[AdminBulkSkippedItem]
+
+
+class AdminBulkResolveEmailsRequest(BaseModel):
+    """Payload for admins to bulk-resolve canonical user profiles by email."""
+    model_config = ConfigDict(extra="forbid")
+
+    emails: List[str] = Field(..., min_length=1, max_length=500)
+
+    @field_validator("emails")
+    @classmethod
+    def normalize_emails(cls, values: List[str]) -> List[str]:
+        return _normalize_email_list(values)
+
+
+class AdminBulkResolveEmailsResponse(BaseModel):
+    users: List["UserPublicResponse"]
+    not_found_emails: List[str]
 
 
 class DiscordVerifyRequest(BaseModel):
