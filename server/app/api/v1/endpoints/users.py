@@ -28,6 +28,8 @@ from app.services.firebase import db, upload_file_to_storage
 from app.services.images import ImageRejected, read_image
 from app.services.config import get_settings
 from app.schemas.users import (
+    AdminBulkResolveEmailsRequest,
+    AdminBulkResolveEmailsResponse,
     AdminBulkSkippedItem,
     AdminBulkUserUpdateRequest,
     AdminBulkUserUpdateResponse,
@@ -41,7 +43,6 @@ from app.schemas.users import (
     MemberTier,
     SocialLinks,
     TrackPoints,
-    UserDocument,
     UserListResponse,
     UserMeResponse,
     UserPublicResponse,
@@ -599,6 +600,47 @@ def _apply_user_status_update(
     doc_ref.set(updates, merge=True)
 
 
+def _build_canonical_email_map() -> Dict[str, Tuple[str, Dict[str, Any]]]:
+    """Map lowercased email -> (uid, data) for canonical users/{uid} documents."""
+    email_map: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+    for doc in db.collection(USERS_COLLECTION).stream():
+        data = doc.to_dict() or {}
+        if data.get("id") != doc.id:
+            continue
+        email_val = str(data.get("email") or "").strip().lower()
+        if email_val:
+            email_map[email_val] = (doc.id, data)
+    return email_map
+
+
+@router.post(
+    "/bulk-resolve",
+    response_model=AdminBulkResolveEmailsResponse,
+    summary="Bulk resolve canonical user profiles by email (Admin only)",
+)
+def bulk_resolve_users_by_email(
+    payload: AdminBulkResolveEmailsRequest,
+    admin: dict = Depends(get_admin_user),
+) -> AdminBulkResolveEmailsResponse:
+    """Resolve a list of student emails into canonical public user profiles."""
+    email_map = _build_canonical_email_map()
+    resolved_users: List[UserPublicResponse] = []
+    not_found_emails: List[str] = []
+
+    for email in payload.emails:
+        entry = email_map.get(email)
+        if not entry:
+            not_found_emails.append(email)
+            continue
+        uid, data = entry
+        resolved_users.append(_to_user_public(uid, data))
+
+    return AdminBulkResolveEmailsResponse(
+        users=resolved_users,
+        not_found_emails=not_found_emails,
+    )
+
+
 @router.patch(
     "/bulk-status",
     response_model=AdminBulkUserUpdateResponse,
@@ -609,14 +651,7 @@ def bulk_update_user_status(
     admin: dict = Depends(get_admin_user),
 ) -> AdminBulkUserUpdateResponse:
     """Allow admins to bulk-update is_member, is_admin, and/or tier for a list of emails."""
-    email_to_uid: Dict[str, str] = {}
-    for doc in db.collection(USERS_COLLECTION).stream():
-        data = doc.to_dict() or {}
-        if data.get("id") != doc.id:
-            continue
-        email_val = str(data.get("email") or "").strip().lower()
-        if email_val:
-            email_to_uid[email_val] = doc.id
+    email_map = _build_canonical_email_map()
 
     now = now_iso()
     updated_emails: List[str] = []
@@ -624,10 +659,11 @@ def bulk_update_user_status(
     skipped: List[AdminBulkSkippedItem] = []
 
     for email in payload.emails:
-        user_id = email_to_uid.get(email)
-        if not user_id:
+        entry = email_map.get(email)
+        if not entry:
             not_found_emails.append(email)
             continue
+        user_id, _ = entry
 
         doc_ref = db.collection(USERS_COLLECTION).document(user_id)
         try:
@@ -1161,7 +1197,9 @@ def list_users(
         if doc_id.isdigit() and not data.get("full_name"):
             continue
 
-        if discord_id and str(data.get("discord_id")) != str(discord_id).strip():
+        # Same oracle as the email search below: an anonymous caller could map a
+        # Discord ID to a member. Neither the web app nor YUVI sends this filter.
+        if discord_id and (user is None or str(data.get("discord_id")) != str(discord_id).strip()):
             continue
 
         live_pts_dict = live_points_map.get(doc_id) or (live_points_map.get(data.get("email")) if data.get("email") else None)

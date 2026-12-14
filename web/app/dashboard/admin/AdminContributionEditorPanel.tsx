@@ -11,6 +11,7 @@ import type {
 import ConfirmModal from "@/components/dashboard/ConfirmModal";
 import { useConfirmDialog } from "@/components/dashboard/useConfirmDialog";
 import MemberIcon from "@/components/dashboard/MemberIcon";
+import PaginationBar from "@/components/dashboard/PaginationBar";
 import styles from "./AdminContributionEditor.module.css";
 
 const CATEGORY_OPTIONS: { value: ContributionCategory; label: string }[] = [
@@ -63,6 +64,8 @@ export default function AdminContributionEditorPanel({ token }: { token: string 
 
   // Loading & feedback
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const { confirm, DialogComponent } = useConfirmDialog();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -131,10 +134,22 @@ export default function AdminContributionEditorPanel({ token }: { token: string 
       params.status = selectedStatus;
     }
 
-    api.adminListContributions(token, params)
-      .then((res) => {
+    const fetchAllContributions = async () => {
+      let allItems: ContributionRecord[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 10; i++) {
+        const res = await api.adminListContributions(token, { ...params, cursor });
+        allItems = allItems.concat(res.items || []);
+        if (!res.next_cursor) break;
+        cursor = res.next_cursor;
+      }
+      return allItems;
+    };
+
+    fetchAllContributions()
+      .then((rawItems) => {
         if (!active) return;
-        let items = res.items || [];
+        let items = rawItems;
 
         // Apply panel scope filtering
         if (panelType === "event") {
@@ -146,6 +161,7 @@ export default function AdminContributionEditorPanel({ token }: { token: string 
         }
 
         setContributions(items);
+        setPage(1);
 
         // Resolve unknown member profiles
         const unknownUids = [...new Set(items.map((i) => i.user_id))].filter(
@@ -185,6 +201,17 @@ export default function AdminContributionEditorPanel({ token }: { token: string 
       return name.includes(q) || email.includes(q) || title.includes(q) || desc.includes(q);
     });
   }, [contributions, searchQuery, memberProfiles]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredContributions.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedContributions = useMemo(
+    () => filteredContributions.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredContributions, safePage, pageSize]
+  );
 
   // Open Edit Modal
   const handleOpenEdit = (record: ContributionRecord) => {
@@ -687,7 +714,7 @@ export default function AdminContributionEditorPanel({ token }: { token: string 
                   </td>
                 </tr>
               ) : (
-                filteredContributions.map((record) => {
+                paginatedContributions.map((record) => {
                   const profile = memberProfiles[record.user_id];
                   const fullName = profile?.full_name || "Club Member";
                   const email = profile?.email || record.user_id;
@@ -852,6 +879,24 @@ export default function AdminContributionEditorPanel({ token }: { token: string 
             </tbody>
           </table>
         </div>
+
+        {!loading && filteredContributions.length > 0 && (
+          <div style={{ padding: "12px 16px", borderTop: "1px solid #27272d" }}>
+            <PaginationBar
+              currentPage={safePage}
+              totalItems={filteredContributions.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz);
+                setPage(1);
+              }}
+              pageSizeOptions={[20, 50, 100]}
+              itemLabel="contributions"
+              disabled={loading}
+            />
+          </div>
+        )}
       </div>
 
       {/* Edit Contribution Modal */}

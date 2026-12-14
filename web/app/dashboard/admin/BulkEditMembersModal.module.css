@@ -134,15 +134,21 @@
 .selectField {
   display: grid;
   gap: 6px;
+  min-width: 0;
 }
 
 .select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   background: #212124;
   border: 1px solid #31343a;
   border-radius: 8px;
   padding: 8px 10px;
   color: #f4f4f5;
   font-size: 13px;
+  text-overflow: ellipsis;
 }
 
 .select:focus {

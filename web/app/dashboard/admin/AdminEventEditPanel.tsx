@@ -20,6 +20,7 @@ import {
   resourceTrackForCategory,
 } from "@/lib/learningResources";
 import MemberIcon from "@/components/dashboard/MemberIcon";
+import PaginationBar from "@/components/dashboard/PaginationBar";
 import type {
   CustomFieldSchema,
   EventTrackSchema,
@@ -39,6 +40,8 @@ export default function AdminEventEditPanel({
 }) {
   const [events, setEvents] = useState<EventSummaryItem[]>([]);
   const [loadingList, setLoadingList] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [selectedId, setSelectedId] = useState<string>("");
   const [loadingDetail, setLoadingDetail] = useState(false);
 
@@ -395,6 +398,17 @@ export default function AdminEventEditPanel({
     });
   }, [events, filterStatus, searchQuery]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [filterStatus, searchQuery]);
+
+  const totalEventPages = Math.max(1, Math.ceil(filteredEvents.length / pageSize));
+  const safeEventPage = Math.min(page, totalEventPages);
+  const paginatedEvents = useMemo(
+    () => filteredEvents.slice((safeEventPage - 1) * pageSize, safeEventPage * pageSize),
+    [filteredEvents, safeEventPage, pageSize]
+  );
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -618,8 +632,9 @@ export default function AdminEventEditPanel({
               </p>
             </div>
           ) : (
-            <div className={styles.eventListGrid}>
-              {filteredEvents.map((ev) => (
+            <>
+              <div className={styles.eventListGrid}>
+                {paginatedEvents.map((ev) => (
                 <article key={ev.id} className={styles.eventItemCard}>
                   <div className={styles.eventItemLeft}>
                     <div className={styles.eventItemTitleRow}>
@@ -715,7 +730,23 @@ export default function AdminEventEditPanel({
                   </div>
                 </article>
               ))}
-            </div>
+              </div>
+              <div style={{ marginTop: "16px" }}>
+                <PaginationBar
+                  currentPage={safeEventPage}
+                  totalItems={filteredEvents.length}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz);
+                    setPage(1);
+                  }}
+                  pageSizeOptions={[20, 50]}
+                  itemLabel="events"
+                  disabled={loadingList}
+                />
+              </div>
+            </>
           )}
         </div>
       )}

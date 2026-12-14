@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import type { ContributionRecord } from "@/lib/contributionData";
+import PaginationBar from "@/components/dashboard/PaginationBar";
 import styles from "./AdminWorkflows.module.css";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -34,6 +35,8 @@ export default function AdminPendingContributionsPanel({ token }: { token: strin
   const [items, setItems] = useState<ContributionRecord[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
@@ -45,13 +48,25 @@ export default function AdminPendingContributionsPanel({ token }: { token: strin
   useEffect(() => {
     let active = true;
     setLoading(true);
-    api.adminListContributions(token, { status: "pending", limit: 50 })
-      .then((page) => {
+    const fetchAllPending = async () => {
+      let allItems: ContributionRecord[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 10; i++) {
+        const res = await api.adminListContributions(token, { status: "pending", limit: 50, cursor });
+        allItems = allItems.concat(res.items || []);
+        if (!res.next_cursor) break;
+        cursor = res.next_cursor;
+      }
+      return allItems;
+    };
+
+    fetchAllPending()
+      .then((allItems) => {
         if (!active) return;
-        setItems(page.items);
+        setItems(allItems);
         setError("");
         // Records carry a UID only. Resolve each member in one batch for display.
-        const unknown = [...new Set(page.items.map((item) => item.user_id))];
+        const unknown = [...new Set(allItems.map((item) => item.user_id))];
         void api.getUserProfilesBatch(token, unknown).then((profiles) => {
           if (!active) return;
           const resolved: Record<string, string> = {};
@@ -65,6 +80,13 @@ export default function AdminPendingContributionsPanel({ token }: { token: strin
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [token, revision]);
+
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedItems = useMemo(
+    () => items.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [items, safePage, pageSize]
+  );
 
   const nameOf = (record: ContributionRecord) => names[record.user_id] || record.user_id;
 
@@ -125,7 +147,7 @@ export default function AdminPendingContributionsPanel({ token }: { token: strin
       {loading && items.length === 0 && <p>Loading the review queue…</p>}
       {!loading && !error && items.length === 0 && <p>Nothing is waiting for review.</p>}
       <div className={styles.list}>
-        {items.map((record) => {
+        {paginatedItems.map((record) => {
           const name = nameOf(record);
           const pointsId = `review-points-${record.id}`;
           const reasonId = `review-reason-${record.id}`;
@@ -185,6 +207,22 @@ export default function AdminPendingContributionsPanel({ token }: { token: strin
           );
         })}
       </div>
+
+      {!loading && items.length > 0 && (
+        <PaginationBar
+          currentPage={safePage}
+          totalItems={items.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz);
+            setPage(1);
+          }}
+          pageSizeOptions={[20, 50, 100]}
+          itemLabel="pending items"
+          disabled={loading}
+        />
+      )}
     </section>
   );
 }

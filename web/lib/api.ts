@@ -1961,6 +1961,15 @@ export const api = {
     return res;
   },
 
+  adminBulkResolveUsersByEmail: async (token: string, emails: string[]) =>
+    request<{
+      users: StudentProfile[];
+      not_found_emails: string[];
+    }>("/users/bulk-resolve", token, {
+      method: "POST",
+      body: JSON.stringify({ emails }),
+    }),
+
   adminDirectory: async (
     token: string,
     params: {

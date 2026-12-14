@@ -244,13 +244,19 @@ function ProfileClientContent() {
   // Active contributions strictly backed by live ledger
   const activeContributions = liveContributions;
 
-  // Filtered contributions
+  // Filtered and sorted contributions (newest occurred_at first)
   const filteredContributions = useMemo(() => {
-    return activeContributions.filter((item) => {
-      if (historyTab !== "all" && item.track !== historyTab) return false;
-      if (selectedCategoryFilter !== "all" && item.category !== selectedCategoryFilter) return false;
-      return true;
-    });
+    return activeContributions
+      .filter((item) => {
+        if (historyTab !== "all" && item.track !== historyTab) return false;
+        if (selectedCategoryFilter !== "all" && item.category !== selectedCategoryFilter) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const dateA = new Date(a.occurred_at || 0).getTime();
+        const dateB = new Date(b.occurred_at || 0).getTime();
+        return dateB - dateA;
+      });
   }, [activeContributions, historyTab, selectedCategoryFilter]);
 
   // Derived state fields from activeProfile

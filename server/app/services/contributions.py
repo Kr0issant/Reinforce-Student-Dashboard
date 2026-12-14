@@ -644,8 +644,8 @@ def list_contributions(
             continue
         found.append(_load(snapshot))
 
-    # Break timestamp ties by document ID, so a cursor never skips a record.
-    found.sort(key=lambda record: (record.created_at, record.id), reverse=True)
+    # Sort by the date the contribution is for (occurred_at), breaking ties by created_at and id.
+    found.sort(key=lambda record: (record.occurred_at or record.created_at, record.created_at, record.id), reverse=True)
     if cursor:
         cursor_index = next((i for i, record in enumerate(found) if record.id == cursor), None)
         if cursor_index is None:
