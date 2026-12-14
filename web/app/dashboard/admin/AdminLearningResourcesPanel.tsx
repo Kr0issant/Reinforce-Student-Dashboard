@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import PaginationBar from "@/components/dashboard/PaginationBar";
 import {
   api,
   type EventSummaryItem,
@@ -52,6 +53,8 @@ export default function AdminLearningResourcesPanel({ token }: { token: string }
   const [resources, setResources] = useState<LearningResource[]>([]);
   const [events, setEvents] = useState<EventSummaryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [eventToSave, setEventToSave] = useState("");
@@ -79,6 +82,13 @@ export default function AdminLearningResourcesPanel({ token }: { token: string }
       .then((result) => setEvents(result.events))
       .catch(() => setEvents([]));
   }, [token]);
+
+  const totalResourcePages = Math.max(1, Math.ceil(resources.length / pageSize));
+  const safeResourcePage = Math.min(page, totalResourcePages);
+  const paginatedResources = useMemo(
+    () => resources.slice((safeResourcePage - 1) * pageSize, safeResourcePage * pageSize),
+    [resources, safeResourcePage, pageSize]
+  );
 
   function update<K extends keyof typeof EMPTY_FORM>(key: K, value: (typeof EMPTY_FORM)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -283,7 +293,7 @@ export default function AdminLearningResourcesPanel({ token }: { token: string }
         <div className={styles.emptyContainer}><h3>No resources yet</h3><p>Add a link above, or save an event’s recording and slides.</p></div>
       )}
       <ul className={styles.list} aria-label="Learning resources">
-        {resources.map((resource) => (
+        {paginatedResources.map((resource) => (
           <li key={resource.id} className={styles.row}>
             <div>
               {isWebAddress(resource.url)
@@ -305,6 +315,21 @@ export default function AdminLearningResourcesPanel({ token }: { token: string }
           </li>
         ))}
       </ul>
+      {!loading && resources.length > 0 && (
+        <PaginationBar
+          currentPage={safeResourcePage}
+          totalItems={resources.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz);
+            setPage(1);
+          }}
+          pageSizeOptions={[20, 50, 100]}
+          itemLabel="resources"
+          disabled={loading}
+        />
+      )}
     </section>
   );
 }

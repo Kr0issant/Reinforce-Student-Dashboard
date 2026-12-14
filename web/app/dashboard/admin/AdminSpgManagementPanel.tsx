@@ -8,6 +8,7 @@ import { type SPGRecord, type SPGStatus, type SPGType } from "@/lib/spgData";
 import { loadAllSpgs } from "@/lib/memberData";
 import { useDebounce } from "@/lib/useDebounce";
 import MemberIcon from "@/components/dashboard/MemberIcon";
+import PaginationBar from "@/components/dashboard/PaginationBar";
 import { useConfirmDialog } from "@/components/dashboard/useConfirmDialog";
 import AdminTicketsPanel from "./AdminTicketsPanel";
 import styles from "./AdminSpgManagement.module.css";
@@ -85,6 +86,8 @@ export default function AdminSpgManagementPanel({ token }: { token: string }) {
 
   // Action busy states
   const [busySpgId, setBusySpgId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   // Fetch all SPGs, Events & Idea Jar proposals
   const loadData = useCallback(async () => {
@@ -289,6 +292,17 @@ export default function AdminSpgManagementPanel({ token }: { token: string }) {
         return dateB - dateA;
       });
   }, [spgs, statusFilter, trackFilter, typeFilter, debouncedSearch, membersMap, eventLookup, sortBy]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, trackFilter, typeFilter, debouncedSearch, sortBy]);
+
+  const totalSpgPages = Math.max(1, Math.ceil(filteredSpgs.length / pageSize));
+  const safeSpgPage = Math.min(page, totalSpgPages);
+  const paginatedSpgs = useMemo(
+    () => filteredSpgs.slice((safeSpgPage - 1) * pageSize, safeSpgPage * pageSize),
+    [filteredSpgs, safeSpgPage, pageSize]
+  );
 
   // Group teams by Event for the Event SPGs tab
   const { eventSections, unlinkedEventTeams } = useMemo(() => {
@@ -934,9 +948,26 @@ export default function AdminSpgManagementPanel({ token }: { token: string }) {
               )}
 
               {filteredSpgs.length > 0 && (
-                <div className={styles.spgGrid}>
-                  {filteredSpgs.map((spg) => renderSpgCard(spg))}
-                </div>
+                <>
+                  <div className={styles.spgGrid}>
+                    {paginatedSpgs.map((spg) => renderSpgCard(spg))}
+                  </div>
+                  <div style={{ marginTop: "16px" }}>
+                    <PaginationBar
+                      currentPage={safeSpgPage}
+                      totalItems={filteredSpgs.length}
+                      pageSize={pageSize}
+                      onPageChange={setPage}
+                      onPageSizeChange={(sz) => {
+                        setPageSize(sz);
+                        setPage(1);
+                      }}
+                      pageSizeOptions={[12, 20, 50]}
+                      itemLabel="SPGs"
+                      disabled={loading}
+                    />
+                  </div>
+                </>
               )}
             </>
           )}
