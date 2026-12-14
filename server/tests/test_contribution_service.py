@@ -598,6 +598,30 @@ class ListTests(unittest.TestCase):
             service.list_contributions(self.populate(), cursor="nonsense")
         self.assertEqual(caught.exception.status_code, 400)
 
+    def test_list_sorts_by_occurred_at_descending(self):
+        db = database()
+        service.award_user(
+            db,
+            user_id="uid_one",
+            award=user_award(title="Older event, awarded later", occurred_at=OCCURRED_AT),
+            admin_id=ADMIN,
+            runner=run_transaction,
+            now=NOW + timedelta(days=10),
+        )
+        service.award_user(
+            db,
+            user_id="uid_one",
+            award=user_award(title="Newer event, awarded earlier", occurred_at=OCCURRED_AT + timedelta(days=5)),
+            admin_id=ADMIN,
+            runner=run_transaction,
+            now=NOW,
+        )
+        items, _ = service.list_contributions(db, user_id="uid_one")
+        self.assertEqual(
+            [item.title for item in items],
+            ["Newer event, awarded earlier", "Older event, awarded later"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
