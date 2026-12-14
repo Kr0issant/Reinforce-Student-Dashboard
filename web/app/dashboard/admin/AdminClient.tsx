@@ -17,6 +17,7 @@ import AdminEventEditPanel from "./AdminEventEditPanel";
 import AdminEventCreatePanel from "./AdminEventCreatePanel";
 import AdminBannerEditPanel from "./AdminBannerEditPanel";
 import AdminMembersPanel from "./AdminMembersPanel";
+import PullEventRecipientsModal from "./PullEventRecipientsModal";
 import { useDebounce } from "@/lib/useDebounce";
 import styles from "./Admin.module.css";
 
@@ -161,6 +162,7 @@ export default function AdminClient({ initialTab }: { initialTab?: AdminTab } = 
   const [manualAddInput, setManualAddInput] = useState("");
   const [manualAddLoading, setManualAddLoading] = useState(false);
   const [manualAddError, setManualAddError] = useState("");
+  const [pullEventOpen, setPullEventOpen] = useState(false);
   const [awardOccurredAt, setAwardOccurredAt] = useState(() => formatDateTimeInput(new Date().toISOString()));
   const awardOccurredAtRef = useRef<string | null>(null);
 
@@ -1013,6 +1015,13 @@ export default function AdminClient({ initialTab }: { initialTab?: AdminTab } = 
                     >
                       Deselect Visible
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setPullEventOpen(true)}
+                      className={styles.bulkActionBtn}
+                    >
+                      Pull from Event
+                    </button>
                   </div>
                   <span className={styles.selectedCountBadge}>
                     {Object.keys(selectedRecipients).length} selected
@@ -1105,6 +1114,15 @@ export default function AdminClient({ initialTab }: { initialTab?: AdminTab } = 
                   {manualAddError && <span role="alert" style={{ color: "#ef4444", fontSize: "11px" }}>{manualAddError}</span>}
                 </div>
               </div>
+
+              <PullEventRecipientsModal
+                token={token || ""}
+                open={pullEventOpen}
+                onClose={() => setPullEventOpen(false)}
+                onAddRecipients={(pulled) => {
+                  setSelectedRecipients((prev) => ({ ...prev, ...pulled }));
+                }}
+              />
 
               {/* Award Configuration: Points, Track, Contribution Type, Date */}
               <div className={styles.formRow}>
