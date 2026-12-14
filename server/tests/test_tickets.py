@@ -14,6 +14,7 @@ DID = "123456789012345678"
 
 class TicketTests(unittest.TestCase):
     def setUp(self):
+        tickets._user_info_cache.clear()
         self.db = NestedFirestore({
             "users/uid-1": {"email": USER["email"], "discord_id": DID, "discord_link_version": 1},
         })
