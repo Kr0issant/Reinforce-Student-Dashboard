@@ -87,11 +87,7 @@ def _parse_msg_timestamp(ts: Any) -> float:
 
 
 def _bot_endpoint(path: str) -> str:
-    base = settings.yuvi_bot_url.rstrip("/")
-    legacy_verify_path = "/internal/verify-success"
-    if base.endswith(legacy_verify_path):
-        base = base[: -len(legacy_verify_path)]
-    return f"{base}/{path.lstrip('/')}"
+    return settings.bot_endpoint(path)
 
 
 def _bot_headers() -> Dict[str, str]:
@@ -595,6 +591,32 @@ def _validate_spg_registration_fields(fields: Dict[str, Any], creator_uid: str) 
     return fields_copy
 
 
+def _notification_summary(
+    category: TicketCategory,
+    description: Optional[str],
+    fields: Dict[str, Any],
+) -> Optional[str]:
+    """Pick a short, safe summary for Discord admin notifications across all ticket categories."""
+    if category == TicketCategory.REPORT:
+        return "Confidential report submitted — review on the dashboard."
+    if description and description.strip():
+        return description.strip()
+    for key in (
+        "Summary & Goals",
+        "Vision",
+        "Details",
+        "Overview",
+        "Feedback Details",
+        "Justification",
+        "Resources Requested",
+        "Subject",
+    ):
+        val = fields.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return None
+
+
 @router.post(
     "",
     response_model=TicketDetail,
@@ -668,6 +690,27 @@ def create_ticket(
         except Exception as exc:
             # Keep the dashboard ticket, but make Discord delivery failures visible.
             logger.warning("Discord thread creation failed for ticket %s: %s", ticket_id, type(exc).__name__)
+
+        notify_payload = {
+            "ticket_id": ticket_id,
+            "title": ticket_in.title,
+            "category": ticket_in.category.value,
+            "description": _notification_summary(ticket_in.category, ticket_in.description, validated_fields),
+            "creator_name": creator_name,
+            "creator_email": creator_email,
+            "ticket_url": f"{settings.frontend_url.rstrip('/')}/dashboard/tickets/{ticket_id}",
+        }
+        try:
+            notify_req = urllib.request.Request(
+                _bot_endpoint("/tickets/notify-admin"),
+                data=json.dumps(notify_payload).encode("utf-8"),
+                headers=_bot_headers(),
+                method="POST",
+            )
+            with urllib.request.urlopen(notify_req, timeout=5.0):
+                pass
+        except Exception as exc:
+            logger.warning("Admin ticket notification failed for ticket %s: %s", ticket_id, type(exc).__name__)
 
     return _to_ticket_detail(ticket_id, ticket_doc)
 

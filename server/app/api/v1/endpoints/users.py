@@ -468,7 +468,7 @@ def verify_discord(
     if settings.bot_internal_secret:
         try:
             req = urllib.request.Request(
-                settings.yuvi_bot_url,
+                settings.bot_endpoint("/internal/verify-success"),
                 data=json.dumps(bot_payload).encode("utf-8"),
                 headers={
                     "Content-Type": "application/json",
