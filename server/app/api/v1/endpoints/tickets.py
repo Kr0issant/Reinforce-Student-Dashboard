@@ -87,11 +87,7 @@ def _parse_msg_timestamp(ts: Any) -> float:
 
 
 def _bot_endpoint(path: str) -> str:
-    base = settings.yuvi_bot_url.rstrip("/")
-    legacy_verify_path = "/internal/verify-success"
-    if base.endswith(legacy_verify_path):
-        base = base[: -len(legacy_verify_path)]
-    return f"{base}/{path.lstrip('/')}"
+    return settings.bot_endpoint(path)
 
 
 def _bot_headers() -> Dict[str, str]:
