@@ -595,6 +595,32 @@ def _validate_spg_registration_fields(fields: Dict[str, Any], creator_uid: str) 
     return fields_copy
 
 
+def _notification_summary(
+    category: TicketCategory,
+    description: Optional[str],
+    fields: Dict[str, Any],
+) -> Optional[str]:
+    """Pick a short, safe summary for Discord admin notifications across all ticket categories."""
+    if category == TicketCategory.REPORT:
+        return "Confidential report submitted — review on the dashboard."
+    if description and description.strip():
+        return description.strip()
+    for key in (
+        "Summary & Goals",
+        "Vision",
+        "Details",
+        "Overview",
+        "Feedback Details",
+        "Justification",
+        "Resources Requested",
+        "Subject",
+    ):
+        val = fields.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return None
+
+
 @router.post(
     "",
     response_model=TicketDetail,
@@ -673,7 +699,7 @@ def create_ticket(
             "ticket_id": ticket_id,
             "title": ticket_in.title,
             "category": ticket_in.category.value,
-            "description": ticket_in.description,
+            "description": _notification_summary(ticket_in.category, ticket_in.description, validated_fields),
             "creator_name": creator_name,
             "creator_email": creator_email,
             "ticket_url": f"{settings.frontend_url.rstrip('/')}/dashboard/tickets/{ticket_id}",

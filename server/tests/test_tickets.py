@@ -185,3 +185,32 @@ class TicketTests(unittest.TestCase):
         self.assertEqual(notify_payload["category"], "support")
         self.assertEqual(notify_payload["ticket_url"], f"https://www.reinforce-sst.com/dashboard/tickets/{detail.id}")
 
+        # Category-specific field fallback (no top-level description) & confidential report masking
+        called_urls.clear()
+        with (
+            patch.object(tickets.settings, "yuvi_bot_url", "http://localhost:8001/internal/verify-success"),
+            patch.object(tickets.settings, "bot_internal_secret", "secret-123"),
+            patch.object(tickets.settings, "frontend_url", "https://www.reinforce-sst.com"),
+            patch("urllib.request.urlopen", side_effect=_fake_urlopen),
+        ):
+            tickets.create_ticket(
+                TicketCreate(
+                    category=TicketCategory.RESOURCE_REQUEST,
+                    title="GPU Request",
+                    fields={"Resources Requested": "2x A100", "Justification": "Training vision model"},
+                ),
+                {"uid": "uid-1", "email": "alice@sst.scaler.com"},
+            )
+            tickets.create_ticket(
+                TicketCreate(
+                    category=TicketCategory.REPORT,
+                    title="Misconduct",
+                    description="Sensitive details that should not leak",
+                ),
+                {"uid": "uid-1", "email": "alice@sst.scaler.com"},
+            )
+
+        notifies = [p for u, p in called_urls if u.endswith("/tickets/notify-admin")]
+        self.assertEqual(notifies[0]["description"], "Training vision model")
+        self.assertEqual(notifies[1]["description"], "Confidential report submitted — review on the dashboard.")
+
