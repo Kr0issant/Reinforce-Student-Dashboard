@@ -141,3 +141,46 @@ class TicketTests(unittest.TestCase):
         result = tickets._validate_spg_registration_fields(fields, "uid-nonmember")
         self.assertEqual(result["leader_uid"], "uid-nonmember")
 
+    def test_create_ticket_dispatches_admin_notification(self):
+        import json
+        from app.schemas.tickets import TicketCategory, TicketCreate
+
+        self.db.store["users/uid-1"].update({"id": "uid-1", "full_name": "Alice", "email": "alice@sst.scaler.com"})
+        called_urls = []
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"{}"
+
+        def _fake_urlopen(req, timeout=5.0):
+            called_urls.append((req.full_url, json.loads(req.data.decode("utf-8"))))
+            return _FakeResp()
+
+        with (
+            patch.object(tickets.settings, "yuvi_bot_url", "http://localhost:8001/internal/verify-success"),
+            patch.object(tickets.settings, "bot_internal_secret", "secret-123"),
+            patch.object(tickets.settings, "frontend_url", "https://www.reinforce-sst.com"),
+            patch("urllib.request.urlopen", side_effect=_fake_urlopen),
+        ):
+            detail = tickets.create_ticket(
+                TicketCreate(
+                    category=TicketCategory.SUPPORT,
+                    title="Need help",
+                    description="Cannot access lab",
+                ),
+                {"uid": "uid-1", "email": "alice@sst.scaler.com"},
+            )
+
+        urls = [url for url, _ in called_urls]
+        self.assertIn("http://localhost:8001/tickets/notify-admin", urls)
+        notify_payload = dict(called_urls)["http://localhost:8001/tickets/notify-admin"]
+        self.assertEqual(notify_payload["title"], "Need help")
+        self.assertEqual(notify_payload["category"], "support")
+        self.assertEqual(notify_payload["ticket_url"], f"https://www.reinforce-sst.com/dashboard/tickets/{detail.id}")
+

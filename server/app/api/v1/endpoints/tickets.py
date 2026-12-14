@@ -669,6 +669,27 @@ def create_ticket(
             # Keep the dashboard ticket, but make Discord delivery failures visible.
             logger.warning("Discord thread creation failed for ticket %s: %s", ticket_id, type(exc).__name__)
 
+        notify_payload = {
+            "ticket_id": ticket_id,
+            "title": ticket_in.title,
+            "category": ticket_in.category.value,
+            "description": ticket_in.description,
+            "creator_name": creator_name,
+            "creator_email": creator_email,
+            "ticket_url": f"{settings.frontend_url.rstrip('/')}/dashboard/tickets/{ticket_id}",
+        }
+        try:
+            notify_req = urllib.request.Request(
+                _bot_endpoint("/tickets/notify-admin"),
+                data=json.dumps(notify_payload).encode("utf-8"),
+                headers=_bot_headers(),
+                method="POST",
+            )
+            with urllib.request.urlopen(notify_req, timeout=5.0):
+                pass
+        except Exception as exc:
+            logger.warning("Admin ticket notification failed for ticket %s: %s", ticket_id, type(exc).__name__)
+
     return _to_ticket_detail(ticket_id, ticket_doc)
 
 
