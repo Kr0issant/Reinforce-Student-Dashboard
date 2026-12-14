@@ -1124,24 +1124,6 @@ export default function AdminClient({ initialTab }: { initialTab?: AdminTab } = 
                 </div>
               </div>
 
-              <PullEventRecipientsModal
-                token={token || ""}
-                open={pullEventOpen}
-                onClose={() => setPullEventOpen(false)}
-                onAddRecipients={(pulled) => {
-                  setSelectedRecipients((prev) => ({ ...prev, ...pulled }));
-                }}
-              />
-
-              <BulkAddRecipientsModal
-                token={token || ""}
-                open={bulkEmailAddOpen}
-                onClose={() => setBulkEmailAddOpen(false)}
-                onAddRecipients={(resolved) => {
-                  setSelectedRecipients((prev) => ({ ...prev, ...resolved }));
-                }}
-              />
-
               {/* Award Configuration: Points, Track, Contribution Type, Date */}
               <div className={styles.formRow}>
                 <div className={styles.formGroup}>
@@ -1242,6 +1224,24 @@ export default function AdminClient({ initialTab }: { initialTab?: AdminTab } = 
                   : `Award ${awardPoints} Points to ${Object.keys(selectedRecipients).length} Member${Object.keys(selectedRecipients).length === 1 ? "" : "s"}`}
               </button>
             </form>
+
+            <PullEventRecipientsModal
+              token={token || ""}
+              open={pullEventOpen}
+              onClose={() => setPullEventOpen(false)}
+              onAddRecipients={(pulled) => {
+                setSelectedRecipients((prev) => ({ ...prev, ...pulled }));
+              }}
+            />
+
+            <BulkAddRecipientsModal
+              token={token || ""}
+              open={bulkEmailAddOpen}
+              onClose={() => setBulkEmailAddOpen(false)}
+              onAddRecipients={(resolved) => {
+                setSelectedRecipients((prev) => ({ ...prev, ...resolved }));
+              }}
+            />
           </div>
         </div>
         )}
