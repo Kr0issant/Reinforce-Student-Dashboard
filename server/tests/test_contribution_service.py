@@ -622,6 +622,29 @@ class ListTests(unittest.TestCase):
             ["Newer event, awarded earlier", "Older event, awarded later"],
         )
 
+    def test_list_enriches_legacy_event_id_titles_and_spg_names(self):
+        db = database()
+        db.store.setdefault("events", {})["evt_123"] = {"id": "evt_123", "title": "Math It Out 1"}
+        db.store.setdefault("spgs", {})["spg_456"] = {"id": "spg_456", "name": "Vision Lab"}
+        service.award_user(
+            db,
+            user_id="uid_one",
+            award=user_award(
+                category="participation",
+                title="Event attendance: evt_123",
+                event_id="evt_123",
+                spg_id="spg_456",
+            ),
+            admin_id=ADMIN,
+            runner=run_transaction,
+            now=NOW,
+        )
+        items, _ = service.list_contributions(db, user_id="uid_one")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].event_title, "Math It Out 1")
+        self.assertEqual(items[0].spg_name, "Vision Lab")
+        self.assertEqual(items[0].title, "Event attendance: Math It Out 1")
+
 
 if __name__ == "__main__":
     unittest.main()

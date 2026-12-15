@@ -195,6 +195,8 @@ class ContributionRecord(ContributionBase):
     revoked_at: Optional[UtcDatetime] = None
     status_reason: Optional[NonBlankStr] = None
     deduplication_key: Optional[NonBlankStr] = None
+    event_title: Optional[str] = None
+    spg_name: Optional[str] = None
 
     @model_validator(mode="after")
     def _lifecycle_matches_status(self):
@@ -244,6 +246,8 @@ class PublicContributionRecord(BaseModel):
     points: int = Field(strict=True, ge=0)
     spg_id: Optional[NonBlankStr] = None
     event_id: Optional[NonBlankStr] = None
+    event_title: Optional[str] = None
+    spg_name: Optional[str] = None
     occurred_at: UtcDatetime
     status: Literal[ContributionStatus.APPROVED] = ContributionStatus.APPROVED
 

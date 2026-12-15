@@ -653,7 +653,56 @@ def list_contributions(
         found = found[cursor_index + 1:]
 
     page = found[:size]
+    _enrich_related_names(db, page)
     return page, page[-1].id if len(found) > size else None
+
+
+def _resolve_doc_names(db: Any, collection_name: str, ids: List[str], field: str) -> Dict[str, str]:
+    """Batch-resolve display names (e.g. events.title or spgs.name) without failing on fake DBs."""
+    unique_ids = [item for item in dict.fromkeys(ids) if item]
+    if not unique_ids:
+        return {}
+    resolved: Dict[str, str] = {}
+    refs = [db.collection(collection_name).document(item_id) for item_id in unique_ids]
+    try:
+        snaps = db.get_all(refs)
+    except Exception:
+        snaps = []
+        for ref in refs:
+            try:
+                snaps.append(ref.get())
+            except Exception:
+                continue
+    for snap in snaps:
+        if not getattr(snap, "exists", False):
+            continue
+        data = snap.to_dict() or {}
+        val = data.get(field)
+        if isinstance(val, str) and val.strip():
+            resolved[snap.id] = val.strip()
+    return resolved
+
+
+def _enrich_related_names(db: Any, records: List[ContributionRecord]) -> None:
+    """Populate event_title/spg_name and replace legacy raw event_id suffixes in titles."""
+    if not records:
+        return
+    event_ids = [r.event_id for r in records if r.event_id]
+    spg_ids = [r.spg_id for r in records if r.spg_id]
+    event_titles = _resolve_doc_names(db, "events", event_ids, "title")
+    spg_names = _resolve_doc_names(db, "spgs", spg_ids, "name")
+
+    for record in records:
+        if record.event_id and record.event_id in event_titles:
+            ev_title = event_titles[record.event_id]
+            record.event_title = ev_title
+            if record.title == f"Event attendance: {record.event_id}"[:200]:
+                record.title = f"Event attendance: {ev_title}"[:200]
+            elif record.title.startswith("Event winner rank ") and record.title.endswith(f": {record.event_id}"):
+                prefix = record.title[: -len(record.event_id)]
+                record.title = f"{prefix}{ev_title}"[:200]
+        if record.spg_id and record.spg_id in spg_names:
+            record.spg_name = spg_names[record.spg_id]
 
 
 def leaderboard(

@@ -2862,7 +2862,7 @@ def update_registration_attendance(
 
         if payload.award_points:
             pts = event.points_reward.attendance_points
-            attendance_title = f"Event attendance: {event_id}"[:200]
+            attendance_title = f"Event attendance: {event.title or event_id}"[:200]
             occurred_at = _parse_utc(event.schedule.start_time)
             target_uids = reg_data.get("member_uids") or (
                 [reg_data.get("user_id")] if reg_data.get("user_id") else []
@@ -2894,12 +2894,15 @@ def update_registration_attendance(
         .where("event_id", "==", event_id)
         .stream()
     )
-    attendance_title = f"Event attendance: {event_id}"[:200]
+    attendance_titles = {
+        f"Event attendance: {event_id}"[:200],
+        f"Event attendance: {event.title or event_id}"[:200],
+    }
     checked_in_count = len(
         {
             (record.to_dict() or {}).get("user_id")
             for record in attendance_records
-            if (record.to_dict() or {}).get("title") == attendance_title
+            if (record.to_dict() or {}).get("title") in attendance_titles
             and (record.to_dict() or {}).get("status") == "approved"
         }
     )
@@ -3015,7 +3018,7 @@ def add_manual_event_registration(
     if new_status == RegistrationStatus.CHECKED_IN.value and payload.award_points:
         pts = event.points_reward.attendance_points
         if pts:
-            attendance_title = f"Event attendance: {event_id}"[:200]
+            attendance_title = f"Event attendance: {event.title or event_id}"[:200]
             occurred_at = _parse_utc(event.schedule.start_time)
             award_category = getattr(payload, "category", ContributionCategory.PARTICIPATION) or ContributionCategory.PARTICIPATION
             try:
@@ -3042,12 +3045,15 @@ def add_manual_event_registration(
         .where("event_id", "==", event_id)
         .stream()
     )
-    attendance_title = f"Event attendance: {event_id}"[:200]
+    attendance_titles = {
+        f"Event attendance: {event_id}"[:200],
+        f"Event attendance: {event.title or event_id}"[:200],
+    }
     checked_in_count = len(
         {
             (record.to_dict() or {}).get("user_id")
             for record in attendance_records
-            if (record.to_dict() or {}).get("title") == attendance_title
+            if (record.to_dict() or {}).get("title") in attendance_titles
             and (record.to_dict() or {}).get("status") == "approved"
         }
     )
@@ -3098,7 +3104,7 @@ def submit_attendance_roll_call(
     failed_uids: List[str] = []
     now_timestamp = now_iso()
     pts = event.points_reward.attendance_points
-    attendance_title = f"Event attendance: {event_id}"[:200]
+    attendance_title = f"Event attendance: {event.title or event_id}"[:200]
     occurred_at = _parse_utc(event.schedule.start_time)
     award_category = getattr(payload, "category", ContributionCategory.PARTICIPATION) or ContributionCategory.PARTICIPATION
 
@@ -3227,7 +3233,7 @@ def award_event_winners(
                 award=AdminAwardUser(
                     category=ContributionCategory.ACHIEVEMENT,
                     track=_contribution_track(event.points_reward.track),
-                    title=f"Event winner rank {winner.rank}: {event_id}"[:200],
+                    title=f"Event winner rank {winner.rank}: {event.title or event_id}"[:200],
                     description=(
                         f"{event.title}: {winner.note}" if winner.note else event.title
                     )[:2000],
