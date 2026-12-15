@@ -1246,11 +1246,11 @@ function ProfileClientContent() {
                             border: "1px solid #282834",
                           }}
                         >
-                          [{contrib.spg_id}]
+                          {contrib.spg_name || contrib.spg_id}
                         </span>
                       )}
 
-                      {/* Event ID */}
+                      {/* Event Badge */}
                       {contrib.event_id && (
                         <span
                           style={{
@@ -1263,7 +1263,7 @@ function ProfileClientContent() {
                             border: "1px solid #282834",
                           }}
                         >
-                          Event: {contrib.event_id}
+                          Event: {contrib.event_title || contrib.event_id}
                         </span>
                       )}
                     </div>

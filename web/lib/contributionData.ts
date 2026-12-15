@@ -32,6 +32,7 @@ export interface ContributionRecord {
   schema_version?: number;
   user_id: string;
   spg_id?: string | null;
+  spg_name?: string | null;
   track: ContributionTrack;
   category: ContributionCategory;
   title: string;
@@ -39,6 +40,7 @@ export interface ContributionRecord {
   points: number;
   source?: ContributionSource | null;
   event_id?: string | null;
+  event_title?: string | null;
   occurred_at: string;
   status: ContributionStatus;
   recorded_by: string;
@@ -54,7 +56,7 @@ export interface ContributionRecord {
 export type PublicContributionRecord = Pick<
   ContributionRecord,
   "id" | "track" | "category" | "title" | "description" | "points" |
-  "spg_id" | "event_id" | "occurred_at" | "status"
+  "spg_id" | "spg_name" | "event_id" | "event_title" | "occurred_at" | "status"
 >;
 
 export interface ContributionPage {
