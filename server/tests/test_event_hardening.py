@@ -542,6 +542,138 @@ class EventHardeningTests(unittest.TestCase):
         self.assertEqual(len(stored), 2)
         self.assertNotEqual(stored[0], stored[1])
 
+    def test_cancel_registration_performs_all_reads_before_writes(self):
+        from unittest.mock import patch
+        from tests.helpers.nested_firestore import Document
+
+        class StrictTransaction(Transaction):
+            def __init__(self):
+                super().__init__()
+                self._has_written = False
+
+            def assert_can_read(self):
+                if self._has_written:
+                    raise ValueError(
+                        "Firestore transactions require all reads to be executed before all writes."
+                    )
+
+            def get(self, reference):
+                self.assert_can_read()
+                return super().get(reference)
+
+            def set(self, reference, data):
+                self._has_written = True
+                return super().set(reference, data)
+
+            def update(self, reference, data):
+                self._has_written = True
+                return super().update(reference, data)
+
+            def delete(self, reference):
+                self._has_written = True
+                return super().delete(reference)
+
+        orig_doc_get = Document.get
+
+        def strict_doc_get(doc_self, **kwargs):
+            txn = kwargs.get("transaction")
+            if isinstance(txn, StrictTransaction):
+                txn.assert_can_read()
+            return orig_doc_get(doc_self, **kwargs)
+
+        with (
+            patch.object(self.db, "transaction", side_effect=StrictTransaction),
+            patch.object(Document, "get", strict_doc_get),
+        ):
+            # 1. Solo cancellation with waitlisted user promoted
+            self.db.store["events/event-one"]["stats"]["registered_count"] = 1
+            self.db.store["events/event-one/registrations/uid-one"] = {
+                "id": "uid-one",
+                "event_id": "event-one",
+                "user_id": "uid-one",
+                "member_uids": ["uid-one"],
+                "status": "registered",
+                "registered_at": "2026-01-01T00:00:00+00:00",
+            }
+            self.db.store["events/event-one/registrations/uid-two"] = {
+                "id": "uid-two",
+                "event_id": "event-one",
+                "user_id": "uid-two",
+                "member_uids": ["uid-two"],
+                "status": "waitlisted",
+                "registered_at": "2026-01-02T00:00:00+00:00",
+            }
+            solo_res = self.client.delete("/api/v1/events/event-one/register")
+            self.assertEqual(solo_res.status_code, 200, solo_res.text)
+            self.assertEqual(
+                self.db.store["events/event-one/registrations/uid-one"]["status"],
+                "cancelled",
+            )
+            self.assertEqual(
+                self.db.store["events/event-one/registrations/uid-two"]["status"],
+                "registered",
+            )
+
+            # 2. Team cancellation with remaining teammate and linked SPG
+            self.db.store["events/event-team"] = event_doc(
+                id="event-team",
+                slug="event-team",
+                participation={
+                    "mode": "team",
+                    "min_team_size": 1,
+                    "max_team_size": 3,
+                    "max_participants": 5,
+                    "requires_event_spg": True,
+                },
+                stats={"registered_count": 2},
+            )
+            self.db.store["spgs/spg_team"] = {
+                "id": "spg_team",
+                "name": "Alpha",
+                "lead_id": "uid-one",
+                "member_ids": ["uid-one", "uid-two"],
+                "status": "active",
+            }
+            self.db.store["events/event-team/registrations/uid-one"] = {
+                "id": "uid-one",
+                "event_id": "event-team",
+                "user_id": "uid-one",
+                "team_id": "team-1",
+                "team_name": "Alpha",
+                "is_team_leader": True,
+                "spg_id": "spg_team",
+                "member_uids": ["uid-one", "uid-two"],
+                "status": "registered",
+                "registered_at": "2026-01-01T00:00:00+00:00",
+            }
+            self.db.store["events/event-team/registrations/uid-two"] = {
+                "id": "uid-two",
+                "event_id": "event-team",
+                "user_id": "uid-two",
+                "team_id": "team-1",
+                "team_name": "Alpha",
+                "is_team_leader": False,
+                "spg_id": "spg_team",
+                "member_uids": ["uid-one", "uid-two"],
+                "status": "registered",
+                "registered_at": "2026-01-01T00:00:00+00:00",
+            }
+            team_res = self.client.delete("/api/v1/events/event-team/register")
+            self.assertEqual(team_res.status_code, 200, team_res.text)
+            self.assertEqual(
+                self.db.store["events/event-team/registrations/uid-one"]["status"],
+                "cancelled",
+            )
+            self.assertEqual(
+                self.db.store["events/event-team/registrations/uid-two"]["member_uids"],
+                ["uid-two"],
+            )
+            self.assertTrue(
+                self.db.store["events/event-team/registrations/uid-two"]["is_team_leader"]
+            )
+            self.assertEqual(self.db.store["spgs/spg_team"]["lead_id"], "uid-two")
+            self.assertEqual(self.db.store["spgs/spg_team"]["member_ids"], ["uid-two"])
+
 
 if __name__ == "__main__":
     unittest.main()
