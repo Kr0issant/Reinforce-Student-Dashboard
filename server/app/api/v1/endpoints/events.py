@@ -220,7 +220,7 @@ def _user_own_registrations(
     """Return registration document(s) directly owned by user_uid (by doc.id or user_id), excluding co-member docs."""
     by_id = {}
     try:
-        direct_doc = transaction.get(regs_ref.document(user_uid)) if transaction is not None else regs_ref.document(user_uid).get()
+        direct_doc = regs_ref.document(user_uid).get(transaction=transaction) if transaction is not None else regs_ref.document(user_uid).get()
         if direct_doc.exists:
             by_id[direct_doc.id] = direct_doc
     except Exception:
@@ -992,6 +992,7 @@ def cancel_registration(
     now_timestamp = now_iso()
 
     def cancel_and_promote(transaction):
+        # --- Reads phase (must precede all transaction writes) ---
         all_user_regs = _registrations_for_user(
             regs_ref, user_uid, transaction=transaction
         )
@@ -1033,11 +1034,49 @@ def cancel_registration(
         is_owner = (reg_doc.id == user_uid or reg_data.get("user_id") == user_uid)
         was_lead = is_owner and bool(reg_data.get("is_team_leader"))
 
+        remaining_docs_by_uid: Dict[str, List[Any]] = {}
+        if remaining:
+            remaining_docs_by_uid = {
+                rem_uid: [
+                    doc
+                    for doc in _user_own_registrations(regs_ref, rem_uid, transaction=transaction)
+                    if doc.id == rem_uid or (doc.to_dict() or {}).get("user_id") == rem_uid
+                ]
+                for rem_uid in remaining
+            }
+
+        own_regs = [
+            doc
+            for doc in _user_own_registrations(regs_ref, user_uid, transaction=transaction)
+            if doc.id == user_uid or (doc.to_dict() or {}).get("user_id") == user_uid
+        ]
+
+        should_promote = prev_status in {
+            RegistrationStatus.REGISTERED.value,
+            RegistrationStatus.CHECKED_IN.value,
+        }
+        waitlist: List[Any] = []
+        if should_promote:
+            try:
+                waitlist_query = (
+                    regs_ref.where(filter=FieldFilter("status", "==", RegistrationStatus.WAITLISTED.value))
+                    if FieldFilter
+                    else regs_ref.where("status", "==", RegistrationStatus.WAITLISTED.value)
+                )
+            except Exception:
+                waitlist_query = regs_ref.where("status", "==", RegistrationStatus.WAITLISTED.value)
+            waitlist_docs = list(transaction.get(waitlist_query))
+            waitlist = sorted(
+                waitlist_docs,
+                key=lambda d: (d.to_dict() or {}).get("registered_at") or "",
+            )[:1]
+
+        # --- Writes phase ---
         if remaining:
             new_lead_uid = remaining[0] if was_lead else None
+            updated_reg_ids = set()
             for rem_uid in remaining:
-                rem_docs = _user_own_registrations(regs_ref, rem_uid, transaction=transaction)
-                for r_doc in rem_docs:
+                for r_doc in remaining_docs_by_uid.get(rem_uid, []):
                     r_update: Dict[str, Any] = {
                         "member_uids": remaining,
                         "looking_for_team": True,
@@ -1046,9 +1085,10 @@ def cancel_registration(
                     if was_lead and rem_uid == new_lead_uid:
                         r_update["is_team_leader"] = True
                     transaction.update(r_doc.reference, r_update)
+                    updated_reg_ids.add(r_doc.id)
 
             # If reg_doc is a shared team document owned by another user (e.g. Lead), update its members without cancelling it
-            if not is_owner:
+            if not is_owner and reg_doc.id not in updated_reg_ids:
                 transaction.update(
                     reg_doc.reference,
                     {
@@ -1075,7 +1115,6 @@ def cancel_registration(
                 )
 
         # Cancel caller's own registration document(s)
-        own_regs = _user_own_registrations(regs_ref, user_uid, transaction=transaction)
         if own_regs:
             for o_doc in own_regs:
                 transaction.update(
@@ -1106,28 +1145,10 @@ def cancel_registration(
                 },
             )
 
-        if prev_status not in {
-            RegistrationStatus.REGISTERED.value,
-            RegistrationStatus.CHECKED_IN.value,
-        }:
+        if not should_promote:
             return
 
         updated_count = max(0, current_count - 1)
-        waitlist = []
-        try:
-            waitlist_query = (
-                regs_ref.where(filter=FieldFilter("status", "==", RegistrationStatus.WAITLISTED.value))
-                if FieldFilter
-                else regs_ref.where("status", "==", RegistrationStatus.WAITLISTED.value)
-            )
-        except Exception:
-            waitlist_query = regs_ref.where("status", "==", RegistrationStatus.WAITLISTED.value)
-        waitlist_docs = list(transaction.get(waitlist_query))
-        waitlist = sorted(
-            waitlist_docs,
-            key=lambda d: (d.to_dict() or {}).get("registered_at") or "",
-        )[:1]
-
         if waitlist:
             next_reg = waitlist[0]
             next_data = next_reg.to_dict() or {}

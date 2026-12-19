@@ -67,6 +67,7 @@ export default function LeaderboardClient() {
 
   const [selectedMember, setSelectedMember] = useState<StudentProfile | null>(null);
   const [members, setMembers] = useState<StudentProfile[]>(() => initialCached?.data?.items || []);
+  const [globalRankMap, setGlobalRankMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(() => !initialCached);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -125,9 +126,32 @@ export default function LeaderboardClient() {
         () => api.getContributionLeaderboard(token, 100),
         { ttl: 2 * 60 * 1000, tags: ["leaderboard"], force }
       ),
+      appCache.fetch(
+        `leaderboard:ranks:${selectedTrack}`,
+        () => api.leaderboard(token, selectedTrack, 100),
+        { ttl: 2 * 60 * 1000, tags: ["leaderboard", "users"], force }
+      ),
     ])
-      .then(async ([usersResult, contribResult]) => {
+      .then(async ([usersResult, contribResult, ranksResult]) => {
         if (!active) return;
+        const nextRankMap: Record<string, number> = {};
+        if (ranksResult.status === "fulfilled" && ranksResult.value?.entries) {
+          for (const entry of ranksResult.value.entries as Array<{ id?: string; rank?: number }>) {
+            if (entry.id && typeof entry.rank === "number") {
+              nextRankMap[entry.id] = entry.rank;
+            }
+          }
+        }
+        if (selectedTrack === "total" && contribResult.status === "fulfilled" && Array.isArray(contribResult.value)) {
+          contribResult.value.forEach((c, idx) => {
+            if (c.user_id && nextRankMap[c.user_id] === undefined) {
+              nextRankMap[c.user_id] = idx + 1;
+            }
+          });
+        }
+        if (Object.keys(nextRankMap).length > 0) {
+          setGlobalRankMap(nextRankMap);
+        }
         if (usersResult.status === "fulfilled" && usersResult.value?.items) {
           setError(null);
           let items = usersResult.value.items;
@@ -202,8 +226,9 @@ export default function LeaderboardClient() {
     };
   }, [token, debouncedSearch, viewMode, selectedTrack, selectedTier, page, pageSize, reloadTick]);
 
-  // Compute leaderboard entries sorted by selected track score
-  const sortedLeaderboard: LeaderboardEntry[] = [...members]
+  // Compute leaderboard entries sorted by selected track score, preserving global rank when filtered
+  const isFiltered = Boolean(debouncedSearch.trim()) || selectedTier !== "all";
+  const sortedLeaderboard: Array<Omit<LeaderboardEntry, "rank"> & { rank: number | null }> = [...members]
     .map((m) => {
       const points: TrackPoints = m.points || { total: 0, research: 0, product: 0, kaggle: 0, misc: 0 };
       return {
@@ -213,7 +238,7 @@ export default function LeaderboardClient() {
         is_member: Boolean(m.is_member),
         tier: m.tier || "beginner",
         points,
-        rank: 1,
+        rank: null as number | null,
       };
     })
     .sort((a, b) => {
@@ -221,7 +246,10 @@ export default function LeaderboardClient() {
       const scoreB = b.points[selectedTrack] ?? b.points.total;
       return scoreB - scoreA;
     })
-    .map((entry, idx) => ({ ...entry, rank: (page - 1) * pageSize + idx + 1 }));
+    .map((entry, idx) => ({
+      ...entry,
+      rank: globalRankMap[entry.id] ?? (isFiltered ? null : (page - 1) * pageSize + idx + 1),
+    }));
 
   // Directory filtered list
   const filteredDirectory = members;
@@ -432,8 +460,8 @@ export default function LeaderboardClient() {
                       onClick={() => openProfileModal(entry.id)}
                     >
                       {/* Rank */}
-                      <span className={`${styles.rankNumber} ${entry.rank <= 3 ? styles.rankGold : ""}`}>
-                        {entry.rank === 1 ? "🥇 1" : entry.rank === 2 ? "🥈 2" : entry.rank === 3 ? "🥉 3" : `#${entry.rank}`}
+                      <span className={`${styles.rankNumber} ${entry.rank && entry.rank <= 3 ? styles.rankGold : ""}`}>
+                        {entry.rank === 1 ? "🥇 1" : entry.rank === 2 ? "🥈 2" : entry.rank === 3 ? "🥉 3" : entry.rank ? `#${entry.rank}` : "—"}
                       </span>
 
                       {/* Member Details */}
